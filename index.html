@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' https://www.gstatic.com; connect-src https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; style-src 'unsafe-inline'; frame-src 'self' about: data:; img-src data:">
+<title>김아빠 자산 현황</title>
+<style>
+:root{color-scheme:light dark;--bg:#f6f6f4;--card:#fff;--ink:#191919;--sub:#666;--line:#e4e4e0;--accent:#257de0;--bad:#c62828}
+@media(prefers-color-scheme:dark){:root{--bg:#111;--card:#191919;--ink:#efefef;--sub:#9c9c9c;--line:#2e2e2e;--accent:#338ced;--bad:#eb6263}}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.5 "Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif}
+.login{max-width:380px;margin:12vh auto 0;padding:24px;background:var(--card);border:1px solid var(--line);border-radius:14px}
+h1{font-size:20px;margin:0 0 4px}
+.sub{color:var(--sub);font-size:13px}
+label{display:block;font-size:13px;color:var(--sub);margin:16px 0 4px}
+input{width:100%;font:inherit;font-size:16px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+button{font:inherit;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button.primary{width:100%;margin-top:20px;background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700}
+.err{color:var(--bad);font-size:14px;margin-top:12px;min-height:1em}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--card)}
+.bar .t{font-weight:700}
+.view{display:none;flex-direction:column;height:100%}
+iframe{flex:1;width:100%;border:0;background:var(--bg)}
+.stale{color:var(--bad)}
+</style>
+</head>
+<body>
+<div class="login" id="loginBox">
+  <h1>김아빠 자산 현황</h1>
+  <div class="sub">본인 계정으로 로그인해야 볼 수 있습니다.</div>
+  <form id="f" autocomplete="on">
+    <label for="em">이메일</label>
+    <input id="em" type="email" autocomplete="username" required>
+    <label for="pw">비밀번호</label>
+    <input id="pw" type="password" autocomplete="current-password" required>
+    <button class="primary" type="submit" id="go">로그인</button>
+    <div class="err" id="err"></div>
+  </form>
+</div>
+<div class="view" id="view">
+  <div class="bar">
+    <div><div class="t">김아빠 자산 현황</div><div class="sub" id="when">불러오는 중…</div></div>
+    <button id="out" type="button">로그아웃</button>
+  </div>
+  <iframe id="frame" sandbox="allow-scripts" title="자산 현황"></iframe>
+</div>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut, setPersistence, browserLocalPersistence }
+  from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getFirestore, doc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const firebaseConfig = /*CONFIG*/{"apiKey": "AIzaSyAqa5tTYFY0vHm__jO-jH6g0H-bMwgl6rs", "authDomain": "assetlab-f59b1.firebaseapp.com", "projectId": "assetlab-f59b1", "storageBucket": "assetlab-f59b1.firebasestorage.app", "messagingSenderId": "1059836326820", "appId": "1:1059836326820:web:53c8b8b8fb04d5ef0b0731"}/*END*/;
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+const $ = id => document.getElementById(id);
+
+$("f").addEventListener("submit", async e => {
+  e.preventDefault();
+  $("err").textContent = ""; $("go").disabled = true;
+  try {
+    await setPersistence(auth, browserLocalPersistence);
+    await signInWithEmailAndPassword(auth, $("em").value.trim(), $("pw").value);
+    $("pw").value = "";
+  } catch (x) {
+    $("err").textContent = "로그인하지 못했습니다. 이메일과 비밀번호를 확인해 주십시오.";
+  } finally { $("go").disabled = false; }
+});
+$("out").addEventListener("click", () => signOut(auth));
+
+onAuthStateChanged(auth, async user => {
+  $("loginBox").style.display = user ? "none" : "block";
+  $("view").style.display = user ? "flex" : "none";
+  $("frame").srcdoc = "";
+  if (!user) return;
+  try {
+    const snap = await getDoc(doc(db, "dashboards", user.uid));
+    if (!snap.exists()) { $("when").textContent = "아직 올라온 자료가 없습니다. PC에서 run_real.bat을 실행해 주십시오."; return; }
+    const d = snap.data();
+    const t = d.updatedAt && d.updatedAt.toDate ? d.updatedAt.toDate() : null;
+    const days = t ? (Date.now() - t.getTime()) / 864e5 : 0;
+    $("when").textContent = t ? `${t.toLocaleString("ko-KR")} 기준 (PC에서 마지막으로 실행한 때)` : "";
+    $("when").className = "sub" + (days > 7 ? " stale" : "");
+    $("frame").srcdoc = String(d.html || "");
+  } catch (x) {
+    $("when").textContent = "불러오지 못했습니다. 잠시 후 다시 열어 주십시오.";
+  }
+});
+</script>
+</body>
+</html>
