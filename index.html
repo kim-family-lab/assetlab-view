@@ -72,6 +72,19 @@ $("f").addEventListener("submit", async e => {
 });
 $("out").addEventListener("click", () => signOut(auth));
 
+// 화면(액자) 안에서 지운 알림 목록을 이 휴대폰에 저장해 두었다가 다시 알려 줍니다.
+const DKEY = "assetlab-dismissed";
+window.addEventListener("message", e => {
+  if (e.source !== $("frame").contentWindow || !e.data) return;
+  if (e.data.type === "assetlab-dismiss" && Array.isArray(e.data.ids)) {
+    try { localStorage.setItem(DKEY, JSON.stringify(e.data.ids.map(String).slice(0, 500))); } catch (x) {}
+  } else if (e.data.type === "assetlab-get") {
+    let ids = [];
+    try { ids = JSON.parse(localStorage.getItem(DKEY) || "[]"); } catch (x) {}
+    e.source.postMessage({ type: "assetlab-dismissed", ids }, "*");
+  }
+});
+
 onAuthStateChanged(auth, async user => {
   $("loginBox").style.display = user ? "none" : "block";
   $("view").style.display = user ? "flex" : "none";
